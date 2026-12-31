@@ -315,6 +315,47 @@ describe("apply", () => {
 			});
 		});
 
+		describe("getOrDefaultAsync", () => {
+			it("should not call the generator for an existing undefined value", async () => {
+				const map = new Map<string, string | undefined>([["test", undefined]]);
+				const result = await map.getOrDefaultAsync("test", async () => {
+					throw new Error("unexpected generator call");
+				});
+				expect(result).undefined;
+			});
+
+			it("should pass the missing key to the generator without storing the result by default", async () => {
+				const map = new Map<string, number>();
+				const result = await map.getOrDefaultAsync("test", async key => key.toUpperCase());
+				expect(result).eq("TEST");
+				expect(map.has("test")).false;
+			});
+
+			it("should store the resolved value, not the pending promise", async () => {
+				const map = new Map<string, number>();
+				const result = map.getOrDefaultAsync("test", async () => 0, true);
+				expect(map.has("test")).false;
+				expect(await result).eq(0);
+				expect(map.get("test")).eq(0);
+			});
+
+			it("should keep a value inserted while the generator was running", async () => {
+				const map = new Map<string, number>();
+				const result = map.getOrDefaultAsync("test", async () => 1, true);
+				map.set("test", 2);
+				expect(await result).eq(2);
+				expect(map.get("test")).eq(2);
+			});
+
+			it("should propagate rejections without assigning a value", async () => {
+				const map = new Map<string, number>();
+				await expect(map.getOrDefaultAsync("test", async () => {
+					throw new Error("failed");
+				}, true)).rejectedWith("failed");
+				expect(map.has("test")).false;
+			});
+		});
+
 		describe("retainWhere", () => {
 			describe("without key param", () => {
 				it("should retain the entries from this map where the given predicate returns true", () => {
